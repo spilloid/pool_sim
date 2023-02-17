@@ -1,0 +1,13 @@
+name: Deploy to Docker Compose
+on:
+  push:
+    branches:
+      - main
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3.3.0
+    - name: Start Docker Compose
+      run: docker compose up -d

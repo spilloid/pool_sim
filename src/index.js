@@ -1,40 +1,83 @@
-
-function drawBall(xpos,ypos,num,color){
-    let c = document.getElementById("gameCanvas");
-    let ctx = c.getContext("2d");
-    ctx.beginPath();
-    //ctrX, ctrY, rad, 0, 2*pi,false
-    let x_pos = xpos;
-    let y_pos = ypos;
-    let size = 10;
-    //draw a blue circle
-    ctx.arc(x_pos, y_pos, size, 0, 2 * Math.PI);
-    ctx.fillStyle = color;
-    ctx.fill();
-    //draw a circle around it
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = '#003300';
-    ctx.stroke();
-    ctx.beginPath();
-    //draw a white circle
-    ctx.arc(x_pos, y_pos, size * .45, 0, 2 * Math.PI);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    //draw a number on it
-    ctx.font = 'bold 5pt Calibri';
-    ctx.fillStyle = '#0e0e0c';
-    ctx.fillText(num, x_pos*.98, y_pos*1.05, size);
-    //draw a circle around it
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = '#003300';
-    ctx.stroke();
-
-}
-function main(){
-    width = 800;
-    height = 400;
-    drawBall(200,100,2,'blue')
-    drawBall(90,50,1,'red')
-}
-
-main();
+class BallBuilder {
+    constructor(x, y) {
+      this.ball = {};
+      this.ball.x = x;
+      this.ball.y = y;
+    }
+  
+    withVelocity(vx, vy) {
+      this.ball.vx = vx;
+      this.ball.vy = vy;
+      return this;
+    }
+  
+    withRadius(radius) {
+      this.ball.radius = radius;
+      return this;
+    }
+  
+    withColor(color) {
+      this.ball.color = color;
+      return this;
+    }
+  
+    build() {
+      return this.ball;
+    }
+  }
+  
+  class Game {
+    constructor(canvasId) {
+      this.canvas = document.getElementById(canvasId);
+      this.context = this.canvas.getContext("2d");
+      this.canvas.width = window.innerWidth;
+      this.canvas.height = window.innerHeight;
+      this.balls = [];
+    }
+  
+    addBall(ball) {
+      this.balls.push(ball);
+    }
+  
+    draw() {
+      this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.balls.forEach((ball) => {
+        this.context.fillStyle = ball.color;
+        this.context.beginPath();
+        this.context.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2, true);
+        this.context.fill();
+        this.context.closePath();
+      });
+    }
+  
+    update() {
+      this.balls.forEach((ball) => {
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+  
+        if (ball.x + ball.radius > this.canvas.width || ball.x - ball.radius < 0) {
+          ball.vx = -ball.vx;
+        }
+  
+        if (ball.y + ball.radius > this.canvas.height || ball.y - ball.radius < 0) {
+          ball.vy = -ball.vy;
+        }
+      });
+    }
+  
+    start() {
+      setInterval(() => {
+        this.update();
+        this.draw();
+      }, 16);
+    }
+  }
+  
+  const game = new Game("canvas");
+  const ball1 = new BallBuilder(50, 50).withVelocity(5, 5).withRadius(25).withColor("red").build();
+  const ball2 = new BallBuilder(200, 100).withVelocity(-3, 4).withRadius(30).withColor("blue").build();
+  
+  game.addBall(ball1);
+  game.addBall(ball2);
+  game.start();
+  
