@@ -33,6 +33,16 @@ class BallBuilder {
       this.canvas.width = window.innerWidth;
       this.canvas.height = window.innerHeight;
       this.balls = [];
+      this.addEventListeners();
+    }
+  
+    addEventListeners() {
+      this.canvas.addEventListener("click", (event) => {
+        const x = event.offsetX;
+        const y = event.offsetY;
+        const ball = new BallBuilder(x, y).withVelocity(0, 5).withRadius(20).withColor("green").build();
+        this.addBall(ball);
+      });
     }
   
     addBall(ball) {
@@ -74,10 +84,5 @@ class BallBuilder {
   }
   
   const game = new Game("canvas");
-  const ball1 = new BallBuilder(50, 50).withVelocity(5, 5).withRadius(25).withColor("red").build();
-  const ball2 = new BallBuilder(200, 100).withVelocity(-3, 4).withRadius(30).withColor("blue").build();
-  
-  game.addBall(ball1);
-  game.addBall(ball2);
   game.start();
   
