@@ -1,7 +1,7 @@
 version: "3.0"
 services:
    game:
-    image: nginx
+    image: nginx:alpine
     ports:
       - 1331:80
     volumes:

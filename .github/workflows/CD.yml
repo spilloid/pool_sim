@@ -9,5 +9,7 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v3.3.0
+    - name: Kill Service if running
+      run: docker compose down
     - name: Start Docker Compose
       run: docker compose up -d
