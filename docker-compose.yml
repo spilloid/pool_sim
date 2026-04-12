@@ -1,8 +1,7 @@
-version: "3.0"
 services:
-   game:
-    image: nginx:alpine
+  game:
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
-      - 1331:80
-    volumes:
-      - ./src:/usr/share/nginx/html 
+      - "1331:80"
