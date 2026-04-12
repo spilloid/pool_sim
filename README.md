@@ -9,7 +9,10 @@ A Phaser-powered pool prototype built with Node.js and TypeScript. The project f
 - Six table pockets with deterministic sink logic
 - Friction-based slowdown with a configurable stop threshold
 - Numbered solid and stripe ball rendering
-- Rack reset shortcut with `R`
+- Click/touch new-game menu for player-break or AI-break matches
+- Basic solids/stripes turn rules with on-screen score and turn state
+- Simple AI opponent with a 50/50 chance to choose a progress-making shot
+- `R` opens the new-game menu
 - Production-style container serving via `docker compose up`
 
 ## Local development
@@ -31,11 +34,13 @@ npm test
 ```
 
 ## Production build
-Create the static build with:
+Create the GitHub Pages-ready static build in `/docs` with:
 
 ```bash
 npm run build
 ```
+
+The build keeps the markdown files already in `docs/` and writes the app entrypoint to `docs/index.html` with relative asset paths so GitHub Pages can serve it from the repository's `/docs` folder.
 
 ## Docker Compose
 Build and serve the compiled app with:
@@ -48,7 +53,7 @@ Then open `http://localhost:1331`.
 
 ## Project structure
 - `src/scenes/PoolScene.ts`: Phaser scene, rendering, input, HUD, and fixed-timestep loop
-- `src/game/poolGame.ts`: initial rack layout, shot application, reset behavior, and scene-facing helpers
+- `src/game/poolGame.ts`: rack layout, turn resolution, AI planning, shot application, and match helpers
 - `src/physics/poolPhysics.ts`: friction, wall response, and ball-ball impulse resolution
 - `docs/architecture.md`: runtime and module overview
 - `docs/physics-algorithm.md`: simulation algorithm and tuning notes

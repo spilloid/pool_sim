@@ -1,8 +1,18 @@
 import Phaser from "phaser";
 import { createTableConfig, getTablePockets, physicsConfig } from "../config/gameConfig";
-import { applyShotInput, canTakeShot, createInitialSnapshot, findCueBall, resetSnapshot } from "../game/poolGame";
+import {
+  applyAiProgressAssist,
+  applyShotInput,
+  canTakeShot,
+  cloneBalls,
+  createAiShotPlan,
+  createNewGame,
+  ensureCueBallReady,
+  findCueBall,
+  resolveTurn
+} from "../game/poolGame";
 import { hasMovingBalls, stepPoolPhysics } from "../physics/poolPhysics";
-import type { BallState, GameSnapshot, ShotInput } from "../types";
+import type { AiShotPlan, BallState, GameSnapshot, MatchState, PlayerId, ShotInput } from "../types";
 
 const BACKGROUND_COLOR = 0x120f0a;
 const RAIL_COLOR = 0x5a341d;
@@ -19,14 +29,25 @@ type BallView = {
   sinking: boolean;
 };
 
+type ShotResolution = {
+  shooter: PlayerId;
+  beforeBalls: BallState[];
+  aiPlan: AiShotPlan | null;
+};
+
 export class PoolScene extends Phaser.Scene {
   private snapshot!: GameSnapshot;
+  private match!: MatchState;
   private ballViews = new Map<number, BallView>();
   private cueGuide!: Phaser.GameObjects.Graphics;
   private hudText!: Phaser.GameObjects.Text;
+  private helpText!: Phaser.GameObjects.Text;
+  private menuOverlay!: Phaser.GameObjects.Container;
   private accumulatedMs = 0;
   private aimStart: Phaser.Math.Vector2 | null = null;
   private aimCurrent = new Phaser.Math.Vector2();
+  private pendingResolution: ShotResolution | null = null;
+  private aiTurnEvent: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super("PoolScene");
@@ -34,18 +55,22 @@ export class PoolScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor(BACKGROUND_COLOR);
-
-    this.snapshot = createInitialSnapshot(createTableConfig(this.scale.width, this.scale.height), physicsConfig);
+    const initial = createNewGame(createTableConfig(this.scale.width, this.scale.height), physicsConfig, "player");
+    this.snapshot = initial.snapshot;
+    this.match = initial.match;
 
     this.drawTable();
     this.createHud();
     this.cueGuide = this.add.graphics();
     this.rebuildBallViews();
+    this.createMenuOverlay();
     this.registerInput();
     this.registerResetShortcut();
+    this.showMenu("Choose who breaks");
   }
 
   update(_time: number, deltaMs: number): void {
+    const movingBeforeStep = hasMovingBalls(this.snapshot.balls, this.snapshot.physics.stopSpeedEpsilon);
     this.accumulatedMs += Math.min(deltaMs, this.snapshot.physics.maxFrameStepMs);
     const fixedStepMs = this.snapshot.physics.fixedTimeStepMs;
 
@@ -57,6 +82,15 @@ export class PoolScene extends Phaser.Scene {
     this.syncBallViews();
     this.renderAimGuide();
     this.updateHud();
+
+    const movingAfterStep = hasMovingBalls(this.snapshot.balls, this.snapshot.physics.stopSpeedEpsilon);
+    if (this.pendingResolution && movingBeforeStep && !movingAfterStep) {
+      this.resolveShotEnd();
+    }
+
+    if (!this.pendingResolution && !movingAfterStep) {
+      this.maybeStartAiTurn();
+    }
   }
 
   private drawTable(): void {
@@ -102,11 +136,56 @@ export class PoolScene extends Phaser.Scene {
       color: HUD_COLOR
     });
 
-    this.add.text(this.scale.width - 240, 24, "R to reset rack", {
+    this.helpText = this.add.text(this.scale.width - 300, 24, "R to open new game menu", {
       fontFamily: "Georgia, serif",
       fontSize: "16px",
       color: HUD_COLOR
     });
+  }
+
+  private createMenuOverlay(): void {
+    const width = 340;
+    const height = 240;
+    const centerX = this.scale.width / 2;
+    const centerY = this.scale.height / 2;
+    const dim = this.add.rectangle(centerX, centerY, this.scale.width, this.scale.height, 0x000000, 0.45);
+    const panel = this.add.rectangle(centerX, centerY, width, height, 0x1c1510, 0.94);
+    panel.setStrokeStyle(2, 0xe7d3a1, 0.45);
+    const title = this.add.text(centerX, centerY - 72, "New Game vs AI", {
+      fontFamily: "Georgia, serif",
+      fontSize: "28px",
+      color: HUD_COLOR
+    }).setOrigin(0.5);
+    const subtitle = this.add.text(centerX, centerY - 34, "", {
+      fontFamily: "Georgia, serif",
+      fontSize: "16px",
+      color: HUD_COLOR,
+      align: "center"
+    }).setOrigin(0.5);
+    const playerBreakButton = this.createMenuButton(centerX, centerY + 20, "You break", () => this.startNewGame("player"));
+    const aiBreakButton = this.createMenuButton(centerX, centerY + 78, "AI breaks", () => this.startNewGame("ai"));
+
+    this.menuOverlay = this.add.container(0, 0, [dim, panel, title, subtitle, playerBreakButton, aiBreakButton]);
+    this.menuOverlay.setDepth(20);
+    this.menuOverlay.setVisible(false);
+    this.menuOverlay.setData("subtitle", subtitle);
+  }
+
+  private createMenuButton(x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.Container {
+    const background = this.add.rectangle(x, y, 188, 42, 0x8f6332, 1);
+    background.setStrokeStyle(2, 0xf2e1ba, 0.45);
+    background.setInteractive({ useHandCursor: true });
+    const text = this.add.text(x, y, label, {
+      fontFamily: "Georgia, serif",
+      fontSize: "20px",
+      color: "#fff8e9"
+    }).setOrigin(0.5);
+
+    background.on("pointerdown", onClick);
+    background.on("pointerover", () => background.setFillStyle(0xa8753c, 1));
+    background.on("pointerout", () => background.setFillStyle(0x8f6332, 1));
+
+    return this.add.container(0, 0, [background, text]);
   }
 
   private rebuildBallViews(): void {
@@ -167,6 +246,10 @@ export class PoolScene extends Phaser.Scene {
 
   private registerInput(): void {
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      if (this.menuOverlay.visible || this.match.gameOver || this.match.currentTurn !== "player" || this.pendingResolution) {
+        return;
+      }
+
       if (!canTakeShot(this.snapshot)) {
         return;
       }
@@ -203,23 +286,38 @@ export class PoolScene extends Phaser.Scene {
         start: { x: this.aimStart.x, y: this.aimStart.y },
         end: { x: this.aimCurrent.x, y: this.aimCurrent.y }
       };
-      applyShotInput(this.snapshot, shot);
+      const beforeBalls = cloneBalls(this.snapshot.balls);
+      const applied = applyShotInput(this.snapshot, shot);
+      if (applied) {
+        this.pendingResolution = {
+          shooter: "player",
+          beforeBalls,
+          aiPlan: null
+        };
+      }
       this.aimStart = null;
     });
   }
 
   private registerResetShortcut(): void {
     this.input.keyboard?.on("keydown-R", () => {
-      this.resetRack();
+      this.showMenu("Start another game any time");
     });
   }
 
-  private resetRack(): void {
-    this.snapshot = resetSnapshot(this.snapshot);
+  private startNewGame(breaker: PlayerId): void {
+    const next = createNewGame(createTableConfig(this.scale.width, this.scale.height), physicsConfig, breaker);
+    this.snapshot = next.snapshot;
+    this.match = next.match;
     this.accumulatedMs = 0;
     this.aimStart = null;
+    this.pendingResolution = null;
+    this.aiTurnEvent?.destroy();
+    this.aiTurnEvent = null;
     this.tweens.killAll();
     this.rebuildBallViews();
+    this.hideMenu();
+    this.maybeStartAiTurn();
   }
 
   private getCueBall(): BallState | undefined {
@@ -263,13 +361,17 @@ export class PoolScene extends Phaser.Scene {
     const cueBall = this.getCueBall();
     const moving = hasMovingBalls(this.snapshot.balls, this.snapshot.physics.stopSpeedEpsilon);
     const speed = cueBall ? Math.hypot(cueBall.vx, cueBall.vy).toFixed(1) : "0.0";
-    const sunkCount = this.snapshot.balls.filter((ball) => !ball.active).length;
+    const suitText = this.match.playerSuit
+      ? `You: ${this.match.playerSuit} | AI: ${this.match.aiSuit}`
+      : "Table open: first suit claimed on pocket";
     this.hudText.setText([
-      cueBall ? (moving ? "Balls rolling" : "Ready for next shot") : "Cue ball pocketed - press R to rerack",
-      `Cue speed: ${speed} px/s`,
-      `Pocketed: ${sunkCount}`,
-      "Drag from the cue ball and release to shoot"
+      `Turn ${this.match.turnNumber}: ${this.match.currentTurn === "player" ? "Your turn" : "AI turn"}`,
+      `Score  You ${this.match.playerScore} - ${this.match.aiScore} AI`,
+      suitText,
+      this.match.gameOver ? this.match.statusText : this.match.statusText || (moving ? "Balls rolling" : "Drag from the cue ball to shoot"),
+      `Cue speed: ${speed} px/s`
     ]);
+    this.helpText.setText(this.menuOverlay.visible ? "Tap a button to start" : "R to open new game menu");
   }
 
   private createBallSkin(ball: BallState): Phaser.GameObjects.Container {
@@ -309,5 +411,86 @@ export class PoolScene extends Phaser.Scene {
     }
 
     return root;
+  }
+
+  private showMenu(message: string): void {
+    const subtitle = this.menuOverlay.getData("subtitle") as Phaser.GameObjects.Text;
+    subtitle.setText(message);
+    this.menuOverlay.setVisible(true);
+    this.menuOverlay.setAlpha(1);
+    this.aimStart = null;
+    this.cueGuide.clear();
+  }
+
+  private hideMenu(): void {
+    this.menuOverlay.setVisible(false);
+  }
+
+  private maybeStartAiTurn(): void {
+    if (this.menuOverlay.visible || this.match.gameOver || this.match.currentTurn !== "ai" || this.aiTurnEvent || this.pendingResolution) {
+      return;
+    }
+
+    this.snapshot = ensureCueBallReady(this.snapshot);
+    this.aiTurnEvent = this.time.delayedCall(700, () => {
+      this.aiTurnEvent = null;
+      const beforeBalls = cloneBalls(this.snapshot.balls);
+      const plan = createAiShotPlan(this.snapshot, this.match);
+      if (!plan.shot) {
+        this.match = {
+          ...this.match,
+          currentTurn: "player",
+          turnNumber: this.match.turnNumber + 1,
+          statusText: "AI had no shot. Your turn"
+        };
+        return;
+      }
+
+      const applied = applyShotInput(this.snapshot, plan.shot);
+      if (!applied) {
+        this.match = {
+          ...this.match,
+          currentTurn: "player",
+          turnNumber: this.match.turnNumber + 1,
+          statusText: "AI missed its setup. Your turn"
+        };
+        return;
+      }
+
+      this.match = {
+        ...this.match,
+        statusText: plan.shouldMakeProgress ? "AI lines up a good shot" : "AI guesses and may sell out"
+      };
+      this.pendingResolution = {
+        shooter: "ai",
+        beforeBalls,
+        aiPlan: plan
+      };
+    });
+  }
+
+  private resolveShotEnd(): void {
+    if (!this.pendingResolution) {
+      return;
+    }
+
+    let resolvedSnapshot = this.snapshot;
+    if (this.pendingResolution.shooter === "ai" && this.pendingResolution.aiPlan) {
+      resolvedSnapshot = applyAiProgressAssist(resolvedSnapshot, this.pendingResolution.beforeBalls, this.pendingResolution.aiPlan);
+      this.snapshot = resolvedSnapshot;
+    }
+
+    const outcome = resolveTurn(this.match, this.pendingResolution.beforeBalls, this.snapshot.balls);
+    this.match = outcome.match;
+
+    if (outcome.cueScratched && !this.match.gameOver) {
+      this.snapshot = ensureCueBallReady(this.snapshot);
+    }
+
+    this.pendingResolution = null;
+
+    if (this.match.gameOver) {
+      this.showMenu(`${this.match.winner === "player" ? "You win" : "AI wins"} - choose a new break`);
+    }
   }
 }

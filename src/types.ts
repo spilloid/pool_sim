@@ -4,6 +4,8 @@ export interface Vector2Like {
 }
 
 export type BallSuit = "cue" | "solid" | "stripe" | "eight";
+export type PlayerId = "player" | "ai";
+export type AssignedSuit = "solid" | "stripe";
 
 export interface Pocket {
   x: number;
@@ -66,4 +68,24 @@ export interface GameSnapshot {
   table: TableConfig;
   physics: PhysicsConfig;
   balls: BallState[];
+}
+
+export interface MatchState {
+  currentTurn: PlayerId;
+  breaker: PlayerId;
+  playerSuit: AssignedSuit | null;
+  aiSuit: AssignedSuit | null;
+  playerScore: number;
+  aiScore: number;
+  statusText: string;
+  winner: PlayerId | null;
+  gameOver: boolean;
+  turnNumber: number;
+}
+
+export interface AiShotPlan {
+  shot: ShotInput | null;
+  targetBallId: number | null;
+  shouldMakeProgress: boolean;
+  aimedSuit: AssignedSuit | "eight" | "open";
 }
