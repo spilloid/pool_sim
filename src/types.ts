@@ -3,16 +3,27 @@ export interface Vector2Like {
   y: number;
 }
 
+export type BallSuit = "cue" | "solid" | "stripe" | "eight";
+
+export interface Pocket {
+  x: number;
+  y: number;
+}
+
 export interface BallState {
   id: number;
   x: number;
   y: number;
   vx: number;
   vy: number;
+  spin: number;
+  rotation: number;
   radius: number;
   mass: number;
   color: number;
   label: string;
+  number: number;
+  suit: BallSuit;
   active: boolean;
   isCue: boolean;
 }
@@ -30,6 +41,9 @@ export interface TableConfig {
   right: number;
   top: number;
   bottom: number;
+  pocketRadius: number;
+  pocketCaptureRadius: number;
+  pocketAutoSinkMargin: number;
 }
 
 export interface PhysicsConfig {
@@ -37,6 +51,10 @@ export interface PhysicsConfig {
   gravityEquivalent: number;
   ballRestitution: number;
   cushionRestitution: number;
+  rollingSpinFactor: number;
+  spinDecay: number;
+  cushionSpinInfluence: number;
+  collisionSpinTransfer: number;
   stopSpeedEpsilon: number;
   maxShotPower: number;
   shotPowerScale: number;

@@ -8,19 +8,20 @@ Build a practical pool simulator that is engineered enough to grow without turni
 2. `PoolScene` creates a `GameSnapshot`, draws the table, and maps simulation state to display objects.
 3. Pointer input becomes `ShotInput`, which is handled by `src/game/poolGame.ts`.
 4. A fixed-timestep loop advances `stepPoolPhysics(...)` for deterministic-ish motion.
-5. Rendering stays in Phaser while the billiards logic remains plain TypeScript.
+5. Pocket state changes stay in the shared snapshot so rendering can animate sink/fade transitions without embedding game rules in Phaser objects.
+6. Rendering stays in Phaser while the billiards logic remains plain TypeScript.
 
 ## Module boundaries
 - `src/config/gameConfig.ts`
-  - Tunable table and physics coefficients.
+  - Tunable table, pocket, and physics coefficients.
 - `src/types.ts`
-  - Shared simulation contracts for balls, shots, table config, and snapshot state.
+  - Shared simulation contracts for balls, pockets, shots, table config, and snapshot state.
 - `src/game/poolGame.ts`
   - Rack generation, cue-ball lookup, shot application, reset behavior, and shot gating.
 - `src/physics/poolPhysics.ts`
-  - Friction, cushion bounce, collision separation, and momentum transfer.
+  - Friction, pocket capture, cushion bounce, collision separation, and momentum transfer.
 - `src/scenes/PoolScene.ts`
-  - Phaser scene lifecycle, table art, HUD, input wiring, and syncing visuals to state.
+  - Phaser scene lifecycle, table art, HUD, input wiring, ball skinning, and syncing visuals to state.
 
 ## Design choices
 - Keep the physics custom and explicit rather than hiding it behind a generic engine.

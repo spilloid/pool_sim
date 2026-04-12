@@ -6,7 +6,9 @@ A Phaser-powered pool prototype built with Node.js and TypeScript. The project f
 - Cue ball shot input with mouse or touch drag-and-release
 - Ball-ball momentum transfer using a custom simulation step
 - Cushion bounce with tunable restitution
+- Six table pockets with deterministic sink logic
 - Friction-based slowdown with a configurable stop threshold
+- Numbered solid and stripe ball rendering
 - Rack reset shortcut with `R`
 - Production-style container serving via `docker compose up`
 

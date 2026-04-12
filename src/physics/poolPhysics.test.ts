@@ -4,6 +4,8 @@ import { applyShotInput, canTakeShot, createInitialSnapshot, resetSnapshot } fro
 import { hasMovingBalls, stepPoolPhysics } from "./poolPhysics";
 import type { BallState, GameSnapshot, ShotInput, TableConfig } from "../types";
 
+const TEST_BALL_RADIUS = 13;
+
 const table: TableConfig = {
   width: 900,
   height: 500,
@@ -11,7 +13,10 @@ const table: TableConfig = {
   left: 80,
   right: 820,
   top: 80,
-  bottom: 420
+  bottom: 420,
+  pocketRadius: 28,
+  pocketCaptureRadius: 20,
+  pocketAutoSinkMargin: 0.25
 };
 
 const makeBall = (overrides: Partial<BallState> = {}): BallState => ({
@@ -20,10 +25,14 @@ const makeBall = (overrides: Partial<BallState> = {}): BallState => ({
   y: 200,
   vx: 0,
   vy: 0,
-  radius: 13,
+  spin: 0,
+  rotation: 0,
+  radius: TEST_BALL_RADIUS,
   mass: 1,
   color: 0xffffff,
   label: "ball",
+  number: 1,
+  suit: "solid",
   active: true,
   isCue: false,
   ...overrides
@@ -75,6 +84,62 @@ describe("poolPhysics", () => {
     expect(ball.vx).toBeLessThan(0);
     expect(Math.abs(ball.vx)).toBeLessThan(160);
   });
+
+  it("builds rolling spin and advances the visual rotation while moving", () => {
+    const ball = makeBall({ vx: 180, vy: 0, spin: 0, rotation: 0 });
+
+    stepPoolPhysics([ball], table, physicsConfig, 0.016);
+
+    expect(ball.spin).toBeGreaterThan(0);
+    expect(ball.rotation).toBeGreaterThan(0);
+  });
+
+  it("lets spin influence the tangent rebound off a cushion", () => {
+    const withoutSpin = makeBall({ x: table.right - 10, y: 220, vx: 160, vy: 0, spin: 0 });
+    const withSpin = makeBall({ x: table.right - 10, y: 220, vx: 160, vy: 0, spin: 30 });
+
+    stepPoolPhysics([withoutSpin], table, physicsConfig, 0.016);
+    stepPoolPhysics([withSpin], table, physicsConfig, 0.016);
+
+    expect(Math.abs(withSpin.vy)).toBeGreaterThan(Math.abs(withoutSpin.vy));
+  });
+
+  it("shares some tangential contact into spin during a glancing collision", () => {
+    const a = makeBall({ id: 1, x: 200, y: 200, vx: 130, vy: 18, spin: 0 });
+    const b = makeBall({ id: 2, x: 223, y: 210, vx: 0, vy: 0, spin: 0 });
+
+    stepPoolPhysics([a, b], table, physicsConfig, 0.016);
+
+    expect(Math.abs(a.spin) + Math.abs(b.spin)).toBeGreaterThan(0);
+  });
+
+  it("pockets a ball once it crosses the capture threshold", () => {
+    const ball = makeBall({
+      x: table.left + table.pocketCaptureRadius - 2,
+      y: table.top,
+      vx: -60,
+      vy: 0
+    });
+
+    stepPoolPhysics([ball], table, physicsConfig, 0.016);
+
+    expect(ball.active).toBe(false);
+    expect(ball.vx).toBe(0);
+    expect(ball.vy).toBe(0);
+  });
+
+  it("definitely sinks when it travels more than 0.25 radii past the threshold", () => {
+    const ball = makeBall({
+      x: table.left + table.pocketCaptureRadius - ballRadiusMargin(table) - 1,
+      y: table.top,
+      vx: 0,
+      vy: 0
+    });
+
+    stepPoolPhysics([ball], table, physicsConfig, 0.016);
+
+    expect(ball.active).toBe(false);
+  });
 });
 
 describe("poolGame helpers", () => {
@@ -119,4 +184,14 @@ describe("poolGame helpers", () => {
     expect(reset.balls[0].vy).toBe(0);
     expect(reset.balls).toHaveLength(snapshot.balls.length);
   });
+
+  it("ignores pocketed balls when checking whether the table is still moving", () => {
+    const snapshot = makeSnapshot();
+    snapshot.balls[0].active = false;
+    snapshot.balls[0].vx = 200;
+
+    expect(hasMovingBalls(snapshot.balls, snapshot.physics.stopSpeedEpsilon)).toBe(false);
+  });
 });
+
+const ballRadiusMargin = (activeTable: TableConfig): number => activeTable.pocketAutoSinkMargin * TEST_BALL_RADIUS;
