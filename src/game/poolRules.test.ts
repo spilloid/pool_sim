@@ -96,6 +96,8 @@ describe("ai shot planning", () => {
 
     expect(plan.shouldMakeProgress).toBe(true);
     expect(target?.suit).toBe("stripe");
+    expect(plan.targetPocket).not.toBeNull();
+    expect(plan.shot).not.toBeNull();
   });
 
   it("can choose an incorrect target when the roll misses", () => {
@@ -111,5 +113,21 @@ describe("ai shot planning", () => {
 
     expect(plan.shouldMakeProgress).toBe(false);
     expect(target?.suit).toBe("solid");
+  });
+
+  it("still returns a believable physical shot instead of relying on post-shot assistance", () => {
+    const base = createInitialSnapshot(table, physicsConfig);
+    const match: MatchState = {
+      ...createMatchState("ai"),
+      playerSuit: "solid",
+      aiSuit: "stripe"
+    };
+
+    const plan = createAiShotPlan(base, match, () => 0.2);
+
+    expect(plan.shot?.start.x).toBeCloseTo(base.balls[0].x);
+    expect(plan.shot?.start.y).toBeCloseTo(base.balls[0].y);
+    expect(plan.shot?.end.x).not.toBeCloseTo(plan.shot?.start.x ?? 0);
+    expect(plan.shot?.end.y).not.toBeUndefined();
   });
 });

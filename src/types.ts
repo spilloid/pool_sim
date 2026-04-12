@@ -86,6 +86,7 @@ export interface MatchState {
 export interface AiShotPlan {
   shot: ShotInput | null;
   targetBallId: number | null;
+  targetPocket: Pocket | null;
   shouldMakeProgress: boolean;
   aimedSuit: AssignedSuit | "eight" | "open";
 }

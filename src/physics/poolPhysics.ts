@@ -10,6 +10,73 @@ const moveToward = (value: number, target: number, maxDelta: number): number => 
   return Math.max(target, value - maxDelta);
 };
 
+const isWithinPocketMouth = (ball: BallState, table: TableConfig): { left: boolean; right: boolean; top: boolean; bottom: boolean } => {
+  const [topLeft, topMiddle, topRight, bottomLeft, bottomMiddle, bottomRight] = getTablePockets(table);
+  // Wider mouth so balls near a pocket corner/side can pass through the cushion cleanly.
+  const cornerMouthRadius = table.pocketRadius * 1.45;
+  const sideMouthHalfWidth = table.pocketRadius * 1.2;
+  const sideMouthDepth = table.pocketRadius * 1.3;
+
+  const nearTopLeft = Math.hypot(ball.x - topLeft.x, ball.y - topLeft.y) <= cornerMouthRadius;
+  const nearTopRight = Math.hypot(ball.x - topRight.x, ball.y - topRight.y) <= cornerMouthRadius;
+  const nearBottomLeft = Math.hypot(ball.x - bottomLeft.x, ball.y - bottomLeft.y) <= cornerMouthRadius;
+  const nearBottomRight = Math.hypot(ball.x - bottomRight.x, ball.y - bottomRight.y) <= cornerMouthRadius;
+  const nearTopMiddle =
+    Math.abs(ball.x - topMiddle.x) <= sideMouthHalfWidth &&
+    Math.abs(ball.y - topMiddle.y) <= sideMouthDepth;
+  const nearBottomMiddle =
+    Math.abs(ball.x - bottomMiddle.x) <= sideMouthHalfWidth &&
+    Math.abs(ball.y - bottomMiddle.y) <= sideMouthDepth;
+
+  return {
+    left: nearTopLeft || nearBottomLeft,
+    right: nearTopRight || nearBottomRight,
+    top: nearTopLeft || nearTopMiddle || nearTopRight,
+    bottom: nearBottomLeft || nearBottomMiddle || nearBottomRight
+  };
+};
+
+const applyPocketGravity = (ball: BallState, table: TableConfig, dtSec: number): void => {
+  if (!ball.active) {
+    return;
+  }
+
+  const pockets = getTablePockets(table);
+  // Wider influence so balls feel the pull earlier; stronger acceleration so
+  // a ball that visually overlaps the pocket hole reliably falls in.
+  const influenceRadius = table.pocketRadius * 2.8 + ball.radius * 2.4;
+  let strongestPull = 0;
+  let pullX = 0;
+  let pullY = 0;
+
+  for (const pocket of pockets) {
+    const dx = pocket.x - ball.x;
+    const dy = pocket.y - ball.y;
+    const distance = magnitude(dx, dy);
+    if (distance > influenceRadius || distance === 0) {
+      continue;
+    }
+
+    const closeness = 1 - distance / influenceRadius;
+    const pullStrength = closeness * closeness;
+    if (pullStrength <= strongestPull) {
+      continue;
+    }
+
+    strongestPull = pullStrength;
+    pullX = dx / distance;
+    pullY = dy / distance;
+  }
+
+  if (strongestPull === 0) {
+    return;
+  }
+
+  const acceleration = 1400 * strongestPull;
+  ball.vx += pullX * acceleration * dtSec;
+  ball.vy += pullY * acceleration * dtSec;
+};
+
 const applyFriction = (ball: BallState, dtSec: number, config: PhysicsConfig): void => {
   if (!ball.active) {
     return;
@@ -47,8 +114,8 @@ const sinkBall = (ball: BallState): void => {
 
 const shouldCaptureInPocket = (ball: BallState, table: TableConfig): boolean => {
   const pockets = getTablePockets(table);
+  // How far inside the capture zone triggers an unconditional sink.
   const guaranteedDepth = ball.radius * table.pocketAutoSinkMargin;
-  const relaxedSpeedLimit = Math.max(140, guaranteedDepth * 500);
 
   for (const pocket of pockets) {
     const dx = pocket.x - ball.x;
@@ -59,17 +126,20 @@ const shouldCaptureInPocket = (ball: BallState, table: TableConfig): boolean => 
       continue;
     }
 
+    // Deep inside the pocket hole — always sink regardless of speed.
     if (distance <= table.pocketCaptureRadius - guaranteedDepth) {
       return true;
     }
 
+    // Near the pocket rim — sink if moving slowly enough or heading inward.
     const speed = magnitude(ball.vx, ball.vy);
-    if (speed <= relaxedSpeedLimit) {
+    const rimSpeedLimit = Math.max(200, table.pocketCaptureRadius * 60);
+    if (speed <= rimSpeedLimit) {
       return true;
     }
 
     const inwardSpeed = ((ball.vx * dx) + (ball.vy * dy)) / Math.max(distance, 0.0001);
-    if (inwardSpeed > speed * 0.35) {
+    if (inwardSpeed > speed * 0.25) {
       return true;
     }
   }
@@ -82,24 +152,26 @@ const resolveWallCollision = (ball: BallState, table: TableConfig, config: Physi
     return;
   }
 
-  if (ball.x - ball.radius < table.left) {
+  const pocketMouth = isWithinPocketMouth(ball, table);
+
+  if (ball.x - ball.radius < table.left && !pocketMouth.left) {
     ball.x = table.left + ball.radius;
     ball.vx = Math.abs(ball.vx) * config.cushionRestitution;
     ball.vy += ball.spin * config.cushionSpinInfluence;
     ball.spin *= 0.72;
-  } else if (ball.x + ball.radius > table.right) {
+  } else if (ball.x + ball.radius > table.right && !pocketMouth.right) {
     ball.x = table.right - ball.radius;
     ball.vx = -Math.abs(ball.vx) * config.cushionRestitution;
     ball.vy -= ball.spin * config.cushionSpinInfluence;
     ball.spin *= 0.72;
   }
 
-  if (ball.y - ball.radius < table.top) {
+  if (ball.y - ball.radius < table.top && !pocketMouth.top) {
     ball.y = table.top + ball.radius;
     ball.vy = Math.abs(ball.vy) * config.cushionRestitution;
     ball.vx -= ball.spin * config.cushionSpinInfluence;
     ball.spin *= 0.72;
-  } else if (ball.y + ball.radius > table.bottom) {
+  } else if (ball.y + ball.radius > table.bottom && !pocketMouth.bottom) {
     ball.y = table.bottom - ball.radius;
     ball.vy = -Math.abs(ball.vy) * config.cushionRestitution;
     ball.vx += ball.spin * config.cushionSpinInfluence;
@@ -167,6 +239,7 @@ export const stepPoolPhysics = (
 
   for (const ball of balls) {
     applyFriction(ball, safeDt, config);
+    applyPocketGravity(ball, table, safeDt);
     ball.x += ball.vx * safeDt;
     ball.y += ball.vy * safeDt;
 

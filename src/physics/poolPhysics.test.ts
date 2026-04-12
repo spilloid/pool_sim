@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { physicsConfig } from "../config/gameConfig";
+import { getTablePockets, physicsConfig } from "../config/gameConfig";
 import { applyShotInput, canTakeShot, createInitialSnapshot, resetSnapshot } from "../game/poolGame";
 import { hasMovingBalls, stepPoolPhysics } from "./poolPhysics";
 import type { BallState, GameSnapshot, ShotInput, TableConfig } from "../types";
@@ -104,6 +104,22 @@ describe("poolPhysics", () => {
     expect(Math.abs(withSpin.vy)).toBeGreaterThan(Math.abs(withoutSpin.vy));
   });
 
+  it("pulls a slow ball toward a nearby pocket mouth", () => {
+    const topLeftPocket = getTablePockets(table)[0];
+    const ball = makeBall({
+      x: topLeftPocket.x + table.pocketRadius + 6,
+      y: topLeftPocket.y + table.pocketRadius + 8,
+      vx: 0,
+      vy: 0
+    });
+    const beforeDistance = Math.hypot(ball.x - topLeftPocket.x, ball.y - topLeftPocket.y);
+
+    stepPoolPhysics([ball], table, physicsConfig, 0.016);
+
+    const afterDistance = Math.hypot(ball.x - topLeftPocket.x, ball.y - topLeftPocket.y);
+    expect(afterDistance).toBeLessThan(beforeDistance);
+  });
+
   it("shares some tangential contact into spin during a glancing collision", () => {
     const a = makeBall({ id: 1, x: 200, y: 200, vx: 130, vy: 18, spin: 0 });
     const b = makeBall({ id: 2, x: 223, y: 210, vx: 0, vy: 0, spin: 0 });
@@ -114,9 +130,10 @@ describe("poolPhysics", () => {
   });
 
   it("pockets a ball once it crosses the capture threshold", () => {
+    const topLeftPocket = getTablePockets(table)[0];
     const ball = makeBall({
-      x: table.left + table.pocketCaptureRadius - 2,
-      y: table.top,
+      x: topLeftPocket.x + table.pocketCaptureRadius - 2,
+      y: topLeftPocket.y,
       vx: -60,
       vy: 0
     });
@@ -128,10 +145,30 @@ describe("poolPhysics", () => {
     expect(ball.vy).toBe(0);
   });
 
-  it("definitely sinks when it travels more than 0.25 radii past the threshold", () => {
+  it("sinks a ball that rolls over a visible side-pocket mouth instead of bouncing off the rail", () => {
+    const topMiddlePocket = getTablePockets(table)[1];
     const ball = makeBall({
-      x: table.left + table.pocketCaptureRadius - ballRadiusMargin(table) - 1,
-      y: table.top,
+      x: topMiddlePocket.x,
+      y: table.top + 2,
+      vx: 0,
+      vy: -18
+    });
+
+    for (let index = 0; index < 18; index += 1) {
+      stepPoolPhysics([ball], table, physicsConfig, 0.016);
+      if (!ball.active) {
+        break;
+      }
+    }
+
+    expect(ball.active).toBe(false);
+  });
+
+  it("definitely sinks when it travels more than 0.25 radii past the threshold", () => {
+    const topLeftPocket = getTablePockets(table)[0];
+    const ball = makeBall({
+      x: topLeftPocket.x + table.pocketCaptureRadius - ballRadiusMargin(table) - 1,
+      y: topLeftPocket.y,
       vx: 0,
       vy: 0
     });

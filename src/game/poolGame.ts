@@ -1,4 +1,4 @@
-import { BALL_MASS, BALL_RADIUS } from "../config/gameConfig";
+import { BALL_MASS, BALL_RADIUS, getTablePockets } from "../config/gameConfig";
 import type {
   AiShotPlan,
   AssignedSuit,
@@ -9,7 +9,8 @@ import type {
   PlayerId,
   ShotInput,
   TableConfig,
-  Vector2Like
+  Vector2Like,
+  Pocket
 } from "../types";
 import { hasMovingBalls } from "../physics/poolPhysics";
 
@@ -39,6 +40,11 @@ const isObjectBall = (ball: BallState): boolean => ball.suit === "solid" || ball
 const isAssignedSuit = (suit: BallState["suit"]): suit is AssignedSuit => suit === "solid" || suit === "stripe";
 const otherPlayer = (player: PlayerId): PlayerId => (player === "player" ? "ai" : "player");
 const getBallById = (balls: BallState[], id: number): BallState | undefined => balls.find((ball) => ball.id === id);
+const normalize = (x: number, y: number): Vector2Like => {
+  const length = Math.hypot(x, y) || 1;
+  return { x: x / length, y: y / length };
+};
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 export const createMatchState = (breaker: PlayerId): MatchState => ({
   currentTurn: breaker,
@@ -325,7 +331,7 @@ export const createAiShotPlan = (
 ): AiShotPlan => {
   const cueBall = findCueBall(snapshot.balls);
   if (!cueBall) {
-    return { shot: null, targetBallId: null, shouldMakeProgress: false, aimedSuit: "open" };
+    return { shot: null, targetBallId: null, targetPocket: null, shouldMakeProgress: false, aimedSuit: "open" };
   }
 
   const aimedSuit = getLegalAiTargetSuit(snapshot, match);
@@ -336,58 +342,142 @@ export const createAiShotPlan = (
     .sort((a, b) => Math.hypot(a.x - cueBall.x, a.y - cueBall.y) - Math.hypot(b.x - cueBall.x, b.y - cueBall.y))[0];
 
   if (!target) {
-    return { shot: null, targetBallId: null, shouldMakeProgress, aimedSuit };
+    return { shot: null, targetBallId: null, targetPocket: null, shouldMakeProgress, aimedSuit };
   }
 
-  const dx = target.x - cueBall.x;
-  const dy = target.y - cueBall.y;
-  const distance = Math.max(1, Math.hypot(dx, dy));
-  const aimNoise = shouldMakeProgress ? 0.08 : 0.32;
-  const noiseAngle = (random() - 0.5) * Math.PI * aimNoise;
-  const cos = Math.cos(noiseAngle);
-  const sin = Math.sin(noiseAngle);
-  const aimX = (dx / distance) * cos - (dy / distance) * sin;
-  const aimY = (dx / distance) * sin + (dy / distance) * cos;
-  const pull = Math.min(220, Math.max(90, distance * (shouldMakeProgress ? 0.85 : 0.6)));
+  const shotPlan = buildAiShot(snapshot, cueBall, target, shouldMakeProgress, random);
+  if (!shotPlan) {
+    return { shot: null, targetBallId: target.id, targetPocket: null, shouldMakeProgress, aimedSuit };
+  }
 
   return {
-    shot: {
-      start: { x: cueBall.x, y: cueBall.y },
-      end: { x: cueBall.x - aimX * pull, y: cueBall.y - aimY * pull }
-    },
+    shot: shotPlan.shot,
     targetBallId: target.id,
+    targetPocket: shotPlan.pocket,
     shouldMakeProgress,
     aimedSuit
   };
 };
 
-export const applyAiProgressAssist = (
+const buildAiShot = (
   snapshot: GameSnapshot,
-  beforeBalls: BallState[],
-  plan: AiShotPlan
-): GameSnapshot => {
-  if (!plan.shouldMakeProgress || plan.targetBallId == null) {
-    return snapshot;
+  cueBall: BallState,
+  target: BallState,
+  shouldMakeProgress: boolean,
+  random: () => number
+): { shot: ShotInput; pocket: Pocket } | null => {
+  const candidateShots = getTablePockets(snapshot.table)
+    .map((pocket) => {
+      const toPocket = normalize(pocket.x - target.x, pocket.y - target.y);
+      const contactPoint = {
+        x: target.x - toPocket.x * target.radius * 2,
+        y: target.y - toPocket.y * target.radius * 2
+      };
+
+      if (!isInsidePlayableArea(contactPoint, snapshot.table, cueBall.radius)) {
+        return null;
+      }
+
+      const cueDistance = Math.hypot(contactPoint.x - cueBall.x, contactPoint.y - cueBall.y);
+      const pocketDistance = Math.hypot(pocket.x - target.x, pocket.y - target.y);
+      const alignment = Math.abs(cross(contactPoint.x - cueBall.x, contactPoint.y - cueBall.y, target.x - cueBall.x, target.y - cueBall.y)) / Math.max(1, cueDistance);
+      const blockers = countPathBlockers(snapshot.balls, cueBall, contactPoint, target.id) + countPathBlockers(snapshot.balls, target, pocket, target.id);
+      const score = blockers * 180 + cueDistance * 0.25 + pocketDistance * 0.2 + alignment * 2.4;
+
+      return {
+        pocket,
+        contactPoint,
+        cueDistance,
+        score
+      };
+    })
+    .filter((entry): entry is { pocket: Pocket; contactPoint: Vector2Like; cueDistance: number; score: number } => !!entry)
+    .sort((a, b) => a.score - b.score);
+
+  const selected = candidateShots[0];
+  if (!selected) {
+    return fallbackAiShot(cueBall, target, shouldMakeProgress, random);
   }
 
-  const target = snapshot.balls.find((ball) => ball.id === plan.targetBallId && ball.active);
-  const naturalPocketedObject = beforeBalls.some((ball) => {
-    const afterBall = snapshot.balls.find((candidate) => candidate.id === ball.id);
-    return !!afterBall && ball.active && !afterBall.active && !afterBall.isCue && afterBall.suit !== "eight";
-  });
-  if (!target || naturalPocketedObject) {
-    return snapshot;
+  const aimDirection = normalize(selected.contactPoint.x - cueBall.x, selected.contactPoint.y - cueBall.y);
+  const qualityNoise = shouldMakeProgress ? 0.06 : 0.22;
+  const noiseAngle = (random() - 0.5) * Math.PI * qualityNoise;
+  const rotated = rotate(aimDirection, noiseAngle);
+  const pull = clamp(
+    selected.cueDistance * (shouldMakeProgress ? 1.05 : 0.72),
+    shouldMakeProgress ? 110 : 80,
+    shouldMakeProgress ? 260 : 170
+  );
+
+  return {
+    shot: {
+      start: { x: cueBall.x, y: cueBall.y },
+      end: { x: cueBall.x - rotated.x * pull, y: cueBall.y - rotated.y * pull }
+    },
+    pocket: selected.pocket
+  };
+};
+
+const fallbackAiShot = (
+  cueBall: BallState,
+  target: BallState,
+  shouldMakeProgress: boolean,
+  random: () => number
+): { shot: ShotInput; pocket: Pocket } | null => {
+  const direction = normalize(target.x - cueBall.x, target.y - cueBall.y);
+  const noiseAngle = (random() - 0.5) * Math.PI * (shouldMakeProgress ? 0.12 : 0.35);
+  const rotated = rotate(direction, noiseAngle);
+  const distance = Math.hypot(target.x - cueBall.x, target.y - cueBall.y);
+  const pull = clamp(distance * (shouldMakeProgress ? 0.95 : 0.62), 90, 210);
+
+  return {
+    shot: {
+      start: { x: cueBall.x, y: cueBall.y },
+      end: { x: cueBall.x - rotated.x * pull, y: cueBall.y - rotated.y * pull }
+    },
+    pocket: { x: target.x, y: target.y }
+  };
+};
+
+const rotate = (vector: Vector2Like, angle: number): Vector2Like => ({
+  x: vector.x * Math.cos(angle) - vector.y * Math.sin(angle),
+  y: vector.x * Math.sin(angle) + vector.y * Math.cos(angle)
+});
+
+const cross = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
+
+const isInsidePlayableArea = (point: Vector2Like, table: TableConfig, radius: number): boolean =>
+  point.x > table.left + radius &&
+  point.x < table.right - radius &&
+  point.y > table.top + radius &&
+  point.y < table.bottom - radius;
+
+const countPathBlockers = (
+  balls: BallState[],
+  start: Vector2Like,
+  end: Vector2Like,
+  ignoredBallId: number
+): number => balls.filter((ball) => {
+  if (!ball.active || ball.id === ignoredBallId || ball.isCue) {
+    return false;
   }
 
-  const balls = cloneBalls(snapshot.balls);
-  const assisted = balls.find((ball) => ball.id === plan.targetBallId);
-  if (!assisted) {
-    return snapshot;
+  const distance = distanceToSegment(ball, start, end);
+  const startDistance = Math.hypot(ball.x - start.x, ball.y - start.y);
+  const endDistance = Math.hypot(ball.x - end.x, ball.y - end.y);
+  return distance < ball.radius * 2.1 && startDistance > ball.radius && endDistance > ball.radius;
+}).length;
+
+const distanceToSegment = (point: Vector2Like, start: Vector2Like, end: Vector2Like): number => {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) {
+    return Math.hypot(point.x - start.x, point.y - start.y);
   }
 
-  assisted.active = false;
-  assisted.vx = 0;
-  assisted.vy = 0;
-  assisted.spin = 0;
-  return { ...snapshot, balls };
+  const t = clamp(((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared, 0, 1);
+  const projectionX = start.x + dx * t;
+  const projectionY = start.y + dy * t;
+  return Math.hypot(point.x - projectionX, point.y - projectionY);
 };

@@ -11,7 +11,7 @@ A Phaser-powered pool prototype built with Node.js and TypeScript. The project f
 - Numbered solid and stripe ball rendering
 - Click/touch new-game menu for player-break or AI-break matches
 - Basic solids/stripes turn rules with on-screen score and turn state
-- Simple AI opponent with a 50/50 chance to choose a progress-making shot
+- Simple AI opponent that picks physical shot lines toward pockets, with a 50/50 chance to choose a progress-making attempt
 - `R` opens the new-game menu
 - Production-style container serving via `docker compose up`
 

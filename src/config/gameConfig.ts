@@ -3,8 +3,9 @@ import type { PhysicsConfig, Pocket, TableConfig } from "../types";
 export const BALL_RADIUS = 13;
 export const BALL_MASS = 1;
 export const POCKET_RADIUS = 29;
-export const POCKET_CAPTURE_RADIUS = 18;
-export const POCKET_AUTO_SINK_MARGIN = 0.25;
+// Capture radius matches visual pocket size so a ball clearly overlapping the hole will sink.
+export const POCKET_CAPTURE_RADIUS = 26;
+export const POCKET_AUTO_SINK_MARGIN = 0.5;
 
 export const createTableConfig = (width: number, height: number): TableConfig => ({
   width,
@@ -21,14 +22,19 @@ export const createTableConfig = (width: number, height: number): TableConfig =>
 
 export const getTablePockets = (table: TableConfig): Pocket[] => {
   const middleX = (table.left + table.right) / 2;
+  // Standard billiards: corner pockets sit right at the cushion corner junction,
+  // side pockets sit at the cushion face midpoint. Small inset keeps centers
+  // just inside the rail so the hole graphic straddles the cushion edge naturally.
+  const cornerInset = table.pocketRadius * 0.28;
+  const sideInset = table.pocketRadius * 0.28;
 
   return [
-    { x: table.left, y: table.top },
-    { x: middleX, y: table.top },
-    { x: table.right, y: table.top },
-    { x: table.left, y: table.bottom },
-    { x: middleX, y: table.bottom },
-    { x: table.right, y: table.bottom }
+    { x: table.left - cornerInset, y: table.top - cornerInset },
+    { x: middleX, y: table.top - sideInset },
+    { x: table.right + cornerInset, y: table.top - cornerInset },
+    { x: table.left - cornerInset, y: table.bottom + cornerInset },
+    { x: middleX, y: table.bottom + sideInset },
+    { x: table.right + cornerInset, y: table.bottom + cornerInset }
   ];
 };
 
