@@ -3,10 +3,157 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pool Simulator</title>
+    <meta
+      name="description"
+      content="Pool Simulator — a coefficient-driven billiards game with real momentum physics, spin, cushion bounce, and an AI opponent. Play free in your browser."
+    />
+    <title>Pool Simulator — Browser Billiards with Real Physics</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main id="landing">
+      <header class="nav">
+        <span class="brand">🎱 Pool Simulator</span>
+        <nav class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#how">How to play</a>
+          <a
+            href="https://github.com/jdspille/pool_sim"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+        </nav>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Browser billiards · No download</p>
+          <h1>Sink the shot.<br />Feel the physics.</h1>
+          <p class="lede">
+            A pool game built on real coefficient-driven momentum — drag, aim,
+            and break with spin, cushion bounce, and deterministic pockets. Rack
+            up against a friend or the built-in AI.
+          </p>
+          <div class="cta-row">
+            <button class="btn btn-primary" data-play>▶ Play now</button>
+            <a class="btn btn-ghost" href="#features">See features</a>
+          </div>
+          <p class="cta-note">Free · Runs in your browser · Mouse or touch</p>
+        </div>
+        <div class="hero-art" data-play role="button" aria-label="Play Pool Simulator">
+          <div class="table">
+            <span class="ball ball-cue"></span>
+            <span class="ball ball-solid"></span>
+            <span class="ball ball-stripe"></span>
+            <span class="pocket pocket-tl"></span>
+            <span class="pocket pocket-tr"></span>
+            <span class="pocket pocket-bl"></span>
+            <span class="pocket pocket-br"></span>
+            <span class="play-overlay">▶</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="features">
+        <h2>What's on the table</h2>
+        <div class="feature-grid">
+          <article class="feature">
+            <span class="feature-icon">⚙️</span>
+            <h3>Real momentum physics</h3>
+            <p>
+              A custom simulation step models ball-to-ball impulse transfer,
+              friction slowdown, and a tunable stop threshold.
+            </p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon">🌀</span>
+            <h3>Spin &amp; cushion bounce</h3>
+            <p>
+              Rolling spin and restitution-based cushion rebounds give every
+              rail and follow-through an honest feel.
+            </p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon">🎯</span>
+            <h3>Six deterministic pockets</h3>
+            <p>
+              Corner and side pockets use consistent capture logic, so a ball
+              that clearly overlaps the hole always drops.
+            </p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon">🤖</span>
+            <h3>Play the AI</h3>
+            <p>
+              A simple opponent reads the table and picks physical shot lines
+              toward pockets. Choose player-break or AI-break.
+            </p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon">🔢</span>
+            <h3>Solids &amp; stripes</h3>
+            <p>
+              Numbered balls, turn rules, and an on-screen scoreboard track
+              whose table it is and who's ahead.
+            </p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon">🖱️</span>
+            <h3>Drag to shoot</h3>
+            <p>
+              Aim with a mouse or touch drag-and-release. Press
+              <kbd>R</kbd> any time to open a fresh new-game menu.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="how" class="how">
+        <h2>How to play</h2>
+        <ol class="steps">
+          <li>
+            <span class="step-num">1</span>
+            <div>
+              <h3>Pick a match</h3>
+              <p>Hit Play, then choose player-break or AI-break from the menu.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <div>
+              <h3>Aim &amp; power up</h3>
+              <p>Drag back from the cue ball — distance sets your shot power.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <div>
+              <h3>Release &amp; run the table</h3>
+              <p>Let go to strike. Sink your group, then clear up.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="cta-row center">
+          <button class="btn btn-primary" data-play>▶ Play now</button>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>🎱 Pool Simulator</span>
+        <span
+          >Built with Phaser + TypeScript · Press <kbd>Esc</kbd> in-game to
+          return here</span
+        >
+      </footer>
+    </main>
+
+    <div id="game-view">
+      <button class="btn btn-back" data-back aria-label="Back to landing page">
+        ← Back
+      </button>
+      <div id="app"></div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
