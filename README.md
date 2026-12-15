@@ -59,3 +59,11 @@ Then open `http://localhost:1331`.
 - `src/physics/poolPhysics.ts`: friction, wall response, and ball-ball impulse resolution
 - `docs/architecture.md`: runtime and module overview
 - `docs/physics-algorithm.md`: simulation algorithm and tuning notes
+
+## Release 1.0.1
+
+This release fixes the GitHub Pages asset references and includes the [Vite security patch](docs/security/CVE-2026-140097.md). Build with Node 22 and the committed lockfile. The updated Vitest runner replaces the old Tinypool dependency.
+
+Use a modern Docker Compose implementation that accepts `pull_policy: build`. Check with `docker compose config` before deploying. A plain `docker compose up -d` now rebuilds the image from the checkout, using cached build layers when their inputs are unchanged. The Dockerfile builds on Node 22 and serves only the compiled app with nginx 1.30.9.
+
+After a build, check that the JavaScript and CSS paths in `docs/index.html` resolve to files under `docs/assets/`. Compare these files with the output of `npm run build -- --outDir dist`. After deploying, verify both asset requests in the browser. If deployment fails, keep serving the last verified static bundle and investigate before replacing it.
