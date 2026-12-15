@@ -18,13 +18,15 @@ A Phaser-powered pool prototype built with Node.js and TypeScript. The project f
 ## Local development
 1. Install dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 2. Start the app:
    ```bash
    npm run dev
    ```
-3. Open `http://localhost:5173`.
+3. Open `http://127.0.0.1:5173`.
+
+Development and preview bind to loopback. See the [Vite security review](docs/security/CVE-2026-140097.md) for upgrade and verification steps.
 
 ## Tests
 Run the simulation test suite with:
